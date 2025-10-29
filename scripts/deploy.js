@@ -1,32 +1,47 @@
 require('dotenv').config({path:require('find-config')('.env')})
 const { ethers } = require("hardhat")
 
-async function main(){
-    console.log("Deploying Pagos contract con distribucion 80/20...")
-
+async function deployPagos(){
+    console.log("Deploying Pagos contract...")
     const publicKeys = process.env.PUBLIC_KEYS.split(',')
-    const cuentaA = publicKeys[0]
-    const cuentaB = publicKeys[1]
-
-    const payees = [cuentaA, cuentaB]
+    const payees = [publicKeys[0], publicKeys[1]]
     const shares = [80, 20]
-
-    console.log("\nConfiguracion:")
-    console.log("Cuenta A:", cuentaA, "- 80%")
-    console.log("Cuenta B:", cuentaB, "- 20%")
 
     const Pagos = await ethers.getContractFactory("Pagos")
     const pagos = await Pagos.deploy(payees, shares)
-
     await pagos.waitForDeployment()
 
-    const deployTx = pagos.deploymentTransaction()
-    const receipt = await deployTx.wait()
+    console.log("Pagos desplegado:", pagos.target)
+    console.log("Gas:", (await pagos.deploymentTransaction().wait()).gasUsed.toString())
+    return pagos.target
+}
 
-    console.log("\nContrato desplegado exitosamente!")
-    console.log("Direccion del contrato:", pagos.target)
-    console.log("Gas utilizado:", receipt.gasUsed.toString())
-    console.log(`PAGOS_CONTRACT_ADDRESS=${pagos.target}`)
+async function deployWallet(){
+    console.log("\nDeploying Wallet contract...")
+    const [signer] = await ethers.getSigners()
+    const publicKeys = process.env.PUBLIC_KEYS.split(',')
+
+    const owners = [signer.address]
+    const requiredApprovals = 1
+    const payees = [publicKeys[0], publicKeys[1]]
+    const shares = [80, 20]
+
+    const Wallet = await ethers.getContractFactory("MultiSignPaymentWallet")
+    const wallet = await Wallet.deploy(owners, requiredApprovals, payees, shares)
+    await wallet.waitForDeployment()
+
+    console.log("Wallet desplegado:", wallet.target)
+    console.log("Gas:", (await wallet.deploymentTransaction().wait()).gasUsed.toString())
+    return wallet.target
+}
+
+async function main(){
+    const pagosAddr = await deployPagos()
+    const walletAddr = await deployWallet()
+
+    console.log("\n=== RESUMEN ===")
+    console.log("PAGOS_CONTRACT_ADDRESS=" + pagosAddr)
+    console.log("WALLET_CONTRACT_ADDRESS=" + walletAddr)
 }
 
 main().then(()=>process.exit(0)).catch((error)=>{
