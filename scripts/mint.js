@@ -2,121 +2,74 @@ const { ethers } = require("hardhat");
 require('dotenv').config();
 
 async function main() {
-    const contractAddress = process.env.PAGOS_CONTRACT_ADDRESS;
+    const walletAddress = process.env.WALLET_CONTRACT_ADDRESS;
 
-    if (!contractAddress) {
-        console.error("Error: PAGOS_CONTRACT_ADDRESS no configurado");
+    if (!walletAddress) {
+        console.error("Error: WALLET_CONTRACT_ADDRESS no configurado");
         process.exit(1);
     }
 
     console.log("===========================================");
-    console.log("FLUJO COMPLETO - CONTRATO PAGOS");
+    console.log("EJERCICIO EXTRA - COMPRA MULTIPLE");
     console.log("===========================================\n");
 
-    const Pagos = await ethers.getContractFactory("Pagos");
-    const pagos = Pagos.attach(contractAddress);
+    const Wallet = await ethers.getContractFactory("MultiSignPaymentWallet");
+    const wallet = Wallet.attach(walletAddress);
     const [signer] = await ethers.getSigners();
 
-    console.log("Contrato:", contractAddress);
+    console.log("Contrato Wallet:", walletAddress);
+    console.log("Comprador:", signer.address);
 
-    const cuentaA = await pagos.payees(0);
-    const cuentaB = await pagos.payees(1);
-    const shareA = await pagos.shares(cuentaA);
-    const shareB = await pagos.shares(cuentaB);
+    const nextProductId = await wallet.nextProductId();
+    console.log("\nProductos existentes:", nextProductId.toString());
 
-    console.log("\nCuenta A:", cuentaA, "-", shareA.toString() + "%");
-    console.log("Cuenta B:", cuentaB, "-", shareB.toString() + "%");
+    if (nextProductId == 0n) {
+        console.log("\n=== AGREGANDO PRODUCTOS ===");
 
-    console.log("\n=== BALANCE INICIAL ===");
-    const balanceInicial = await pagos.getBalance();
-    console.log("Balance del contrato:", ethers.formatEther(balanceInicial), "ETH");
+        const tx1 = await wallet.addProduct("Laptop", ethers.parseEther("0.001"));
+        await tx1.wait();
+        console.log("Producto 1: Laptop - 0.001 ETH");
 
-    console.log("\n=== DEPOSITO 1 ===");
-    const depositAmount1 = ethers.parseEther("0.01");
-    console.log("Depositando", ethers.formatEther(depositAmount1), "ETH...");
-    const depositTx1 = await pagos.connect(signer).deposit({ value: depositAmount1 });
-    const depositReceipt1 = await depositTx1.wait();
+        const tx2 = await wallet.addProduct("Mouse", ethers.parseEther("0.0005"));
+        await tx2.wait();
+        console.log("Producto 2: Mouse - 0.0005 ETH");
 
-    const depositEvent1 = depositReceipt1.logs.find(log => {
-        try {
-            const parsed = pagos.interface.parseLog(log);
-            return parsed.name === 'Deposit';
-        } catch {
-            return false;
-        }
-    });
-
-    if (depositEvent1) {
-        const parsed = pagos.interface.parseLog(depositEvent1);
-        console.log("Deposit ID:", parsed.args.depositId.toString());
-        console.log("From:", parsed.args.sender);
-        console.log("Amount:", ethers.formatEther(parsed.args.amount), "ETH");
+        const tx3 = await wallet.addProduct("Teclado", ethers.parseEther("0.0008"));
+        await tx3.wait();
+        console.log("Producto 3: Teclado - 0.0008 ETH");
     }
-    console.log("TX:", depositTx1.hash);
 
-    console.log("\n=== BALANCE DESPUES DEPOSITO 1 ===");
-    const balanceDespues1 = await pagos.getBalance();
-    console.log("Balance:", ethers.formatEther(balanceDespues1), "ETH");
-
-    console.log("\n=== DEPOSITO 2 ===");
-    const depositAmount2 = ethers.parseEther("0.005");
-    console.log("Depositando", ethers.formatEther(depositAmount2), "ETH...");
-    const depositTx2 = await pagos.connect(signer).deposit({ value: depositAmount2 });
-    const depositReceipt2 = await depositTx2.wait();
-
-    const depositEvent2 = depositReceipt2.logs.find(log => {
-        try {
-            const parsed = pagos.interface.parseLog(log);
-            return parsed.name === 'Deposit';
-        } catch {
-            return false;
-        }
-    });
-
-    if (depositEvent2) {
-        const parsed = pagos.interface.parseLog(depositEvent2);
-        console.log("Deposit ID:", parsed.args.depositId.toString());
-        console.log("From:", parsed.args.sender);
-        console.log("Amount:", ethers.formatEther(parsed.args.amount), "ETH");
+    console.log("\n=== PRODUCTOS DISPONIBLES ===");
+    const productos = await wallet.getAllProducts();
+    for(let i = 0; i < productos.length; i++) {
+        console.log(`ID ${i}: ${productos[i].name} - ${ethers.formatEther(productos[i].price)} ETH - Activo: ${productos[i].active}`);
     }
-    console.log("TX:", depositTx2.hash);
 
-    console.log("\n=== BALANCE ANTES DEL RELEASE ===");
-    const balanceAntesRelease = await pagos.getBalance();
-    console.log("Balance:", ethers.formatEther(balanceAntesRelease), "ETH");
+    console.log("\n=== COMPRA MULTIPLE ===");
+    const productIds = [0, 1, 2];
+    const totalPrice = ethers.parseEther("0.0023");
 
-    console.log("\n=== RELEASE DE FONDOS ===");
-    console.log("Liberando fondos...");
-    const releaseTx = await pagos.connect(signer).release();
-    const releaseReceipt = await releaseTx.wait();
+    console.log("Comprando productos:", productIds);
+    console.log("Total a pagar:", ethers.formatEther(totalPrice), "ETH");
 
-    const releaseEvent = releaseReceipt.logs.find(log => {
+    const buyTx = await wallet.buyMultipleProducts(productIds, { value: totalPrice });
+    const buyReceipt = await buyTx.wait();
+
+    console.log("\n=== RESULTADO ===");
+    console.log("TX:", buyTx.hash);
+
+    let purchaseCount = 0;
+    for (const log of buyReceipt.logs) {
         try {
-            const parsed = pagos.interface.parseLog(log);
-            return parsed.name === 'Release';
-        } catch {
-            return false;
-        }
-    });
-
-    if (releaseEvent) {
-        const parsed = pagos.interface.parseLog(releaseEvent);
-        console.log("Release ID:", parsed.args.releaseId.toString());
-        console.log("Amount liberado:", ethers.formatEther(parsed.args.amount), "ETH");
+            const parsed = wallet.interface.parseLog(log);
+            if (parsed.name === 'ProductPurchased') {
+                purchaseCount++;
+                console.log(`Compra ${purchaseCount}: Producto ID ${parsed.args.id} por ${ethers.formatEther(parsed.args.price)} ETH`);
+            }
+        } catch {}
     }
-    console.log("TX:", releaseTx.hash);
 
-    const montoA = (balanceAntesRelease * shareA) / 100n;
-    const montoB = (balanceAntesRelease * shareB) / 100n;
-
-    console.log("\n=== DISTRIBUCION ===");
-    console.log("Cuenta A recibe:", ethers.formatEther(montoA), "ETH (80%)");
-    console.log("Cuenta B recibe:", ethers.formatEther(montoB), "ETH (20%)");
-
-    console.log("\n=== BALANCE FINAL ===");
-    const balanceFinal = await pagos.getBalance();
-    console.log("Balance:", ethers.formatEther(balanceFinal), "ETH");
-
+    console.log("\nTotal productos comprados:", purchaseCount);
     console.log("\n===========================================");
 }
 
