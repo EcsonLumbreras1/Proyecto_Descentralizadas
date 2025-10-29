@@ -26,7 +26,6 @@ async function main(){
     console.log("\nContrato desplegado exitosamente!")
     console.log("Direccion del contrato:", pagos.target)
     console.log("Gas utilizado:", receipt.gasUsed.toString())
-    console.log("\nAgrega esto a tu .env:")
     console.log(`PAGOS_CONTRACT_ADDRESS=${pagos.target}`)
 }
 
