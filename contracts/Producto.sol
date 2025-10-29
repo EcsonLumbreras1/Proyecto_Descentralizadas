@@ -55,4 +55,9 @@ contract Producto is Ownable, ReentrancyGuard {
         }
         return all;
     }
+
+    function getProductById(uint _productId) external view returns (Product memory) {
+        require(_productId < nextProductId, "Producto no existe");
+        return products[_productId];
+    }
 }
