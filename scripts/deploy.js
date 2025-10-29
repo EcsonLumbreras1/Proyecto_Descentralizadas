@@ -11,7 +11,7 @@ async function deployPagos(){
     const pagos = await Pagos.deploy(payees, shares)
     await pagos.waitForDeployment()
 
-    console.log("Pagos desplegado:", pagos.target)
+    console.log("Pagos_desplegado:", pagos.target)
     console.log("Gas:", (await pagos.deploymentTransaction().wait()).gasUsed.toString())
     return pagos.target
 }
